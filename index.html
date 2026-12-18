@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pathfinder X — Dynamic Escape Route Engine</title>
+  <meta name="description" content="Pathfinder X is a live escape-route engine: weighted A* pathfinding, a Held-Karp loot planner, rising floodwater, collapsing corridors and weight-limited bridges.">
+  <meta name="theme-color" content="#08090d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0d12'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23d4af5f' stroke-width='4'/%3E%3Cpath d='M32 8v14M32 42v14M8 32h14M42 32h14' stroke='%23e8743b' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></symbol>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 12l6-6"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9M7 13.5l5-5 5 5M5 4h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .9-1 1.5v.6"/><circle cx="12" cy="16.8" r=".9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+
+  <!-- ============ Top bar ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg class="i"><use href="#i-target"/></svg></div>
+      <div class="brand-copy">
+        <h1 class="brand-title">Pathfinder <em>X</em></h1>
+        <p class="brand-sub">Track 04 / Escape <span>·</span> Algorithms, Mapping &amp; IoT</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <label class="select" title="Load a scenario">
+        <span class="sr-only">Scenario</span>
+        <select id="scenarioSelect"></select>
+      </label>
+      <button class="btn btn-ghost" id="btnGenerate" type="button" title="Generate a random catacomb (G)">
+        <svg class="i"><use href="#i-dice"/></svg><span class="hide-sm">Generate</span>
+      </button>
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <div class="icon-group" role="group" aria-label="Map actions">
+        <button class="icon-btn" id="btnUndo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
+        <button class="icon-btn" id="btnRedo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
+        <button class="icon-btn" id="btnClear" type="button" title="Clear map" aria-label="Clear map"><svg class="i"><use href="#i-trash"/></svg></button>
+        <button class="icon-btn" id="btnShare" type="button" title="Copy share link" aria-label="Copy share link"><svg class="i"><use href="#i-link"/></svg></button>
+        <button class="icon-btn" id="btnExport" type="button" title="Export map (.json)" aria-label="Export map"><svg class="i"><use href="#i-download"/></svg></button>
+        <button class="icon-btn" id="btnImport" type="button" title="Import map (.json)" aria-label="Import map"><svg class="i"><use href="#i-upload"/></svg></button>
+        <button class="icon-btn" id="btnHelp" type="button" title="Field manual (?)" aria-label="Open field manual"><svg class="i"><use href="#i-help"/></svg></button>
+      </div>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- ============ Stage ============ -->
+    <section class="stage" aria-label="Escape map">
+      <div class="stage-head">
+        <div class="stage-title">
+          <div class="status-pill" id="statusPill" data-tone="idle">
+            <span class="status-dot"></span><span id="statusText">Planning</span>
+          </div>
+          <h2 id="scenarioName">The Treasure Chamber</h2>
+        </div>
+        <dl class="stage-metrics">
+          <div><dt>Gate</dt><dd id="mGate">01:30</dd></div>
+          <div><dt>ETA</dt><dd id="mEta">--:--</dd></div>
+          <div><dt>Margin</dt><dd id="mMargin">—</dd></div>
+          <div><dt>Haul</dt><dd id="mHaul">0</dd></div>
+        </dl>
+      </div>
+
+      <div class="gatebar" aria-hidden="true"><span id="gatebarFill"></span></div>
+
+      <div class="canvas-frame" id="canvasFrame">
+        <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+        <canvas id="map" role="img" aria-label="Escape map. Use the terrain tools to edit; the route updates live."></canvas>
+        <div class="tooltip" id="tooltip" role="status" hidden></div>
+      </div>
+
+      <div class="playbar">
+        <button class="btn btn-primary" id="btnPlay" type="button">
+          <svg class="i" id="playIcon"><use href="#i-play"/></svg><span id="playLabel">Launch escape</span><kbd>Space</kbd>
+        </button>
+        <button class="btn" id="btnRestart" type="button" title="Restart run (R)">
+          <svg class="i"><use href="#i-restart"/></svg><span>Restart</span><kbd>R</kbd>
+        </button>
+        <button class="btn" id="btnVisualize" type="button" title="Animate the search for the current leg (V)">
+          <svg class="i"><use href="#i-radar"/></svg><span>Visualize search</span><kbd>V</kbd>
+        </button>
+        <div class="playbar-spacer"></div>
+        <div class="field-inline">
+          <span class="field-label">Sim speed</span>
+          <div class="seg seg-sm" id="speedSeg" role="radiogroup" aria-label="Simulation speed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Build panel ============ -->
+    <aside class="panel panel-build" aria-label="Map builder and engine settings">
+      <section class="card">
+        <header class="card-head">
+          <span class="eyebrow">01 · Build</span>
+          <h3>Terrain tools</h3>
+        </header>
+        <div class="tools" id="tools" role="toolbar" aria-label="Terrain tools"></div>
+        <div class="tool-options">
+          <div class="tool-opt" data-for="bridge" hidden>
+            <label class="field-label" for="bridgeRange">Weight limit <output id="bridgeOut">10 kg</output></label>
+            <input type="range" id="bridgeRange" min="2" max="30" step="1" value="10">
+          </div>
+          <div class="tool-opt" data-for="flood" hidden>
+            <span class="field-label">Water depth</span>
+            <div class="seg seg-sm" id="floodSeg" role="radiogroup" aria-label="Water depth"></div>
+          </div>
+          <div class="tool-opt" data-for="loot" hidden>
+            <label class="field-label" for="lootSelect">Treasure</label>
+            <label class="select select-block"><select id="lootSelect"></select></label>
+          </div>
+          <p class="tool-hint" id="toolHint"></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="eyebrow">02 · Engine</span>
+          <h3>Route engine</h3>
+        </header>
+        <div class="field">
+          <span class="field-label">Pathfinding <kbd>A</kbd></span>
+          <div class="seg" id="algoSeg" role="radiogroup" aria-label="Pathfinding algorithm"></div>
+        </div>
+        <div class="field">
+          <span class="field-label">Loot strategy <kbd>S</kbd></span>
+          <div class="seg" id="strategySeg" role="radiogroup" aria-label="Loot strategy"></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="gateRange">Gate timer <output id="gateOut">90 s</output></label>
+          <input type="range" id="gateRange" min="30" max="240" step="5" value="90">
+        </div>
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="tgFlood" checked><span class="toggle-track"></span><span class="toggle-label">Rising water</span><kbd>F</kbd></label>
+          <label class="toggle"><input type="checkbox" id="tgChaos" checked><span class="toggle-track"></span><span class="toggle-label">Structural collapses</span><kbd>C</kbd></label>
+          <label class="toggle"><input type="checkbox" id="tgDiag"><span class="toggle-track"></span><span class="toggle-label">Diagonal movement</span><kbd>D</kbd></label>
+          <label class="toggle"><input type="checkbox" id="tgHeat"><span class="toggle-track"></span><span class="toggle-label">Search heatmap</span><kbd>H</kbd></label>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="eyebrow">Legend</span>
+          <h3>Movement cost</h3>
+        </header>
+        <ul class="legend" id="legend"></ul>
+        <p class="legend-note">Pack weight slows every step: time × (1 + 0.07 · kg). Capacity 20 kg.</p>
+      </section>
+    </aside>
+
+    <!-- ============ Mission panel ============ -->
+    <aside class="panel panel-mission" aria-label="Mission status">
+      <section class="card mission-card">
+        <header class="card-head">
+          <span class="eyebrow">03 · Mission</span>
+          <h3>Escape status</h3>
+        </header>
+        <div class="mission-top">
+          <div class="ring" id="gateRing">
+            <svg viewBox="0 0 140 140" aria-hidden="true">
+              <circle class="ring-bg" cx="70" cy="70" r="60"/>
+              <circle class="ring-fg" id="ringFg" cx="70" cy="70" r="60"/>
+            </svg>
+            <div class="ring-center">
+              <strong id="ringTime">01:30</strong>
+              <span>until gate seals</span>
+            </div>
+          </div>
+          <dl class="mission-stats">
+            <div><dt>ETA to exit</dt><dd id="sEta">--:--</dd></div>
+            <div><dt>Safety margin</dt><dd id="sMargin">—</dd></div>
+            <div><dt>Re-routes</dt><dd id="sReplans">0</dd></div>
+          </dl>
+        </div>
+
+        <div class="pack">
+          <div class="pack-row">
+            <span class="field-label">Pack</span>
+            <span class="pack-figures"><b id="packWeight">0</b> / 20 kg · speed <b id="packSpeed">100%</b></span>
+          </div>
+          <div class="meter"><span id="packMeter"></span></div>
+          <div class="pack-row">
+            <span class="field-label">Haul secured</span>
+            <span class="pack-figures"><b id="packValue">0</b> gold</span>
+          </div>
+          <ul class="chips" id="carriedList"><li class="chip chip-empty">Nothing carried yet</li></ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="eyebrow">Planner · Held-Karp DP</span>
+          <h3>Route plan</h3>
+        </header>
+        <p class="plan-summary" id="planSummary">—</p>
+        <ol class="plan-list" id="planList"></ol>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="eyebrow">Benchmark · current leg</span>
+          <h3>Algorithm duel</h3>
+        </header>
+        <div class="table-wrap">
+          <table class="bench">
+            <thead><tr><th scope="col">Algorithm</th><th scope="col">Cost</th><th scope="col">Explored</th><th scope="col">Time</th></tr></thead>
+            <tbody id="benchBody"></tbody>
+          </table>
+        </div>
+        <p class="bench-note">Same terrain, same pack weight. Weighted searches price danger; BFS and Greedy don't, so they can pick slower routes.</p>
+      </section>
+
+      <section class="card telemetry">
+        <header class="card-head">
+          <span class="eyebrow">Simulated IoT feed</span>
+          <h3>Sensor telemetry</h3>
+        </header>
+        <ol class="log" id="log" aria-live="polite"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span>Engine <b id="sbAlgo">A*</b></span>
+    <span>Planner <b>Held-Karp DP</b></span>
+    <span>Mode <b id="sbMode">Dynamic terrain</b></span>
+    <span>Grid <b>32 × 20</b></span>
+    <span>Seed <b id="sbSeed">—</b></span>
+    <span class="statusbar-end"><b id="sbFps">60</b> fps</span>
+  </footer>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="sr-only" id="srLive" aria-live="assertive"></div>
+
+<!-- ============ Field manual ============ -->
+<dialog class="modal" id="helpDialog" aria-labelledby="helpTitle">
+  <form method="dialog" class="modal-inner">
+    <button class="modal-close icon-btn" value="close" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <span class="eyebrow">Field manual</span>
+    <h2 id="helpTitle">Get the explorers out before the gate seals.</h2>
+    <p class="lead">Floodwater rises, corridors cave in and bridges weaken. Pathfinder X re-plans the whole escape every time the world changes, deciding which treasure is worth the time and what to drop to make the gate.</p>
+
+    <div class="manual-steps">
+      <div class="manual-step">
+        <span class="step-num">01</span>
+        <h4>Build</h4>
+        <p>Paint walls, rubble, water, chasms and weight-limited bridges. Drag the explorers or the gate to move them. The route updates while you paint.</p>
+      </div>
+      <div class="manual-step">
+        <span class="step-num">02</span>
+        <h4>Plan</h4>
+        <p>Weighted A* prices every tile by risk. A Held-Karp planner tries every set and order of treasure, accounting for how weight slows the pack and which bridges will hold.</p>
+      </div>
+      <div class="manual-step">
+        <span class="step-num">03</span>
+        <h4>Escape</h4>
+        <p>Launch the run. Throw cave-ins and floods at the explorers while they move. If the gate can't be beaten, they drop the least valuable loot to make it.</p>
+      </div>
+    </div>
+
+    <div class="manual-grid">
+      <div>
+        <h4>How it decides</h4>
+        <ul class="manual-list">
+          <li><b>Price the risk.</b> f = g + h. Floor costs 1, bridges 2, rubble 3, shallow water +2, deep water +5. Submerged tiles are blocked. The Manhattan or octile heuristic is admissible, so A* stays optimal.</li>
+          <li><b>Plan the haul.</b> Dynamic programming over every treasure subset and order (2ⁿ·n²), built on Dijkstra distance fields for each weight class.</li>
+          <li><b>Drop to survive.</b> When even the direct escape misses the gate, the planner keeps the most valuable set of loot that still makes it.</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Shortcuts</h4>
+        <dl class="shortcuts">
+          <div><dt><kbd>Space</kbd></dt><dd>Launch / pause</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Restart run</dd></div>
+          <div><dt><kbd>V</kbd></dt><dd>Visualize search</dd></div>
+          <div><dt><kbd>1</kbd>–<kbd>0</kbd></dt><dd>Terrain tools</dd></div>
+          <div><dt><kbd>A</kbd> / <kbd>S</kbd></dt><dd>Cycle algorithm / strategy</dd></div>
+          <div><dt><kbd>F</kbd> <kbd>C</kbd> <kbd>D</kbd> <kbd>H</kbd></dt><dd>Water · collapses · diagonal · heatmap</dd></div>
+          <div><dt><kbd>G</kbd></dt><dd>Generate random catacomb</dd></div>
+          <div><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Undo / redo</dd></div>
+          <div><dt>Right-click</dt><dd>Erase with any tool</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <label class="check"><input type="checkbox" id="helpDontShow"> Don't show on startup</label>
+      <button class="btn btn-primary" value="close">Start exploring</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Results ============ -->
+<dialog class="modal modal-result" id="resultDialog" aria-labelledby="resultTitle">
+  <form method="dialog" class="modal-inner">
+    <button class="modal-close icon-btn" value="close" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <span class="eyebrow" id="resultEyebrow">Run complete</span>
+    <h2 id="resultTitle">The explorers escaped</h2>
+    <div class="stars" id="resultStars" aria-label=""></div>
+    <p class="lead" id="resultLead"></p>
+    <dl class="result-stats" id="resultStats"></dl>
+    <ul class="chips" id="resultLoot"></ul>
+    <div class="modal-actions">
+      <button class="btn" value="edit" id="resultEdit">Back to editor</button>
+      <button class="btn btn-primary" value="retry" id="resultRetry"><svg class="i"><use href="#i-restart"/></svg>Run again</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
